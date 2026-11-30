@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 
 /** Drag past this (px), or flick down faster than FLICK (px/ms), and the sheet closes. */
@@ -11,6 +11,8 @@ const SLOP = 8;
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 /** Closing slide; the backdrop fades over the same time (.sheet-closing in globals.css). */
 const DISMISS_MS = 220;
+/** Log sheet growing out of the + button (pop, then stretch). */
+const MORPH_MS = 380;
 /** Dispatch on a sheet's <dialog> to close it with the slide: `dialog.dispatchEvent(new Event(DISMISS_EVENT))`. */
 export const DISMISS_EVENT = "sheet-dismiss";
 
@@ -49,6 +51,60 @@ function slideClose(d: HTMLDialogElement | null) {
   }, DISMISS_MS);
 }
 
+/**
+ * Open by growing out of `from` (the Log + button): a copy of the button pops, then stretches into
+ * the sheet's place while its colour turns from amber to the sheet's, and hands over to the sheet.
+ */
+/** The morph running on a sheet, so closing can stop it. */
+const morphs = new WeakMap<HTMLDialogElement, Animation>();
+
+function morphIn(d: HTMLDialogElement, from: DOMRect) {
+  const to = d.getBoundingClientRect();
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue("--color-accent").trim() || "#FFBC01";
+  const card = css.getPropertyValue("--color-card").trim() || "#FFFFFF";
+  const blob = document.createElement("div");
+  blob.className = "sheet-blob";
+  d.appendChild(blob);
+  const box = (r: DOMRect, radius: string, bg: string) => ({
+    left: `${r.left}px`,
+    top: `${r.top}px`,
+    width: `${r.width}px`,
+    height: `${r.height}px`,
+    borderRadius: radius,
+    backgroundColor: bg,
+  });
+  const round = `${from.height / 2}px`;
+  const grow = blob.animate(
+    [
+      { ...box(from, round, accent), transform: "scale(1)", easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+      { ...box(from, round, accent), transform: "scale(1.14)", offset: 0.2, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+      { ...box(to, "24px 24px 0 0", card), transform: "scale(1)" },
+    ],
+    { duration: MORPH_MS, fill: "forwards" },
+  );
+  morphs.set(d, grow);
+  grow.onfinish = () => {
+    morphs.delete(d);
+    if (!d.open) return;
+    // Keep the usual slide-up entrance from playing now that the sheet is already in place
+    // (inline, so it beats the .sheet[open] animation; cleared again on close).
+    d.style.animation = "none";
+    d.classList.remove("sheet-morphing");
+    (d.firstElementChild as HTMLElement | null)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out" });
+    blob.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: "forwards" }).onfinish = () => blob.remove();
+  };
+}
+
+/** Remove a morph that hasn't finished (sheet closed mid-way). */
+function clearMorph(d: HTMLDialogElement) {
+  morphs.get(d)?.cancel();
+  morphs.delete(d);
+  d.classList.remove("sheet-morphing");
+  d.style.animation = "";
+  d.querySelectorAll(".sheet-blob").forEach((b) => b.remove());
+}
+
 /** The part under `el` that can scroll vertically (inside the sheet), if any. */
 function scrollerOf(el: Element | null, sheet: HTMLElement): HTMLElement | null {
   for (let n = el as HTMLElement | null; n && n !== sheet; n = n.parentElement) {
@@ -70,6 +126,7 @@ export function Sheet({
   tall = false,
   hideTitle = false,
   closeButton = false,
+  origin,
   leading,
   heading,
   actions,
@@ -84,6 +141,8 @@ export function Sheet({
   hideTitle?: boolean;
   /** A visible ✕ on the left of the title (Log transaction). */
   closeButton?: boolean;
+  /** The element the sheet grows out of when it opens (the Log + button). Without it the sheet slides up. */
+  origin?: RefObject<HTMLElement | null>;
   /** Replaces the X on the left of the title and must close the sheet itself (Log: X or back). */
   leading?: ReactNode;
   /** What the title bar shows in place of `title` (Log: "Enter an amount" while typing). */
@@ -102,12 +161,18 @@ export function Sheet({
     if (open && !d.open) {
       d.style.transform = "";
       d.style.transition = "";
+      clearMorph(d);
+      const from = origin?.current?.getBoundingClientRect();
+      const morph = from && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // Morphing: the sheet opens see-through (no slide), and the copy of the button grows into it.
+      if (morph) d.classList.add("sheet-morphing");
       d.showModal();
       // A child can ask for first focus (the Log sheet focuses the amount).
       d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+      if (morph) morphIn(d, from);
     }
     if (!open && d.open) d.close();
-  }, [open]);
+  }, [open, origin]);
 
   // Freeze the page behind while open.
   useEffect(() => {
@@ -243,7 +308,10 @@ export function Sheet({
       ref={ref}
       aria-label={title}
       className={tall ? "sheet sheet-tall" : "sheet"}
-      onClose={onClose}
+      onClose={(e) => {
+        clearMorph(e.currentTarget);
+        onClose();
+      }}
       onCancel={(e) => {
         // Escape: slide away instead of vanishing.
         e.preventDefault();

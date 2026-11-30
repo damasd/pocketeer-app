@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   ChartNoAxesColumn,
   House,
@@ -12,17 +12,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { LogCloseButton, LogForm, LogInputButtons, LogTitle } from "@/components/log-sheet";
+import { ChartFilled, HomeFilled, TargetFilled, WalletFilled } from "@/components/nav-icons";
 import { Sheet } from "@/components/sheet";
 
-type Tab = { href: string; label: string; Icon: LucideIcon };
+/** A tab: outline icon when idle; filled icon and its name on the violet pill when selected. */
+type Tab = { href: string; name: string; label: string; Icon: LucideIcon; Filled: ComponentType<{ size?: number }> };
 
-const LEFT: Tab[] = [
-  { href: "/", label: "Home", Icon: House },
-  { href: "/account", label: "Account", Icon: Wallet },
-];
-const RIGHT: Tab[] = [
-  { href: "/analytics", label: "Analytics", Icon: ChartNoAxesColumn },
-  { href: "/plan", label: "Target: plan and goals", Icon: Target },
+const TABS: Tab[] = [
+  { href: "/", name: "Home", label: "Home", Icon: House, Filled: HomeFilled },
+  { href: "/account", name: "Account", label: "Account", Icon: Wallet, Filled: WalletFilled },
+  { href: "/analytics", name: "Analytics", label: "Analytics", Icon: ChartNoAxesColumn, Filled: ChartFilled },
+  { href: "/plan", name: "Target", label: "Target: plan and goals", Icon: Target, Filled: TargetFilled },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -32,7 +32,7 @@ function isActive(pathname: string, href: string) {
 }
 
 /** Tabs in bar order, for the slide direction between them. */
-const ORDER = [...LEFT, ...RIGHT].map((t) => t.href);
+const ORDER = TABS.map((t) => t.href);
 
 /**
  * Page transition direction: a tab to the right of the current one slides forward, to the left
@@ -45,22 +45,34 @@ function directionTo(pathname: string, href: string): string[] | undefined {
   return [to > from ? "nav-forward" : "nav-back"];
 }
 
-function TabLink({ tab, active, pathname, linkRef }: { tab: Tab; active: boolean; pathname: string; linkRef: Ref<HTMLAnchorElement> }) {
-  const { href, label, Icon } = tab;
+/**
+ * Selected: a violet pill with the filled icon and the page name. The name opens out (and the pill
+ * grows) while the tab you left closes back to an outline icon, so the highlight seems to move.
+ */
+function TabLink({ tab, active, pathname, onPress }: { tab: Tab; active: boolean; pathname: string; onPress: () => void }) {
+  const { href, name, label, Icon, Filled } = tab;
   return (
     <Link
-      ref={linkRef}
       href={href}
       transitionTypes={directionTo(pathname, href)}
       aria-label={label}
       aria-current={active ? "page" : undefined}
-      className={[
-        // The grey circle behind the selected icon is the sliding one in NavBar.
-        "relative z-10 flex size-12 items-center justify-center rounded-full transition-colors duration-300",
-        active ? "text-on-select" : "text-nav-idle hover:text-white",
-      ].join(" ")}
+      onClick={onPress}
+      className={`flex h-12 min-w-11 flex-none items-center justify-center rounded-full transition-[background-color,color,padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
+        active ? "bg-select px-3.5 text-on-select" : "px-2.5 text-nav-idle hover:text-white"
+      }`}
     >
-      <Icon aria-hidden size={24} strokeWidth={active ? 2.25 : 2} />
+      <span key={active ? "on" : "off"} className={`flex ${active ? "icon-pop" : ""}`}>
+        {active ? <Filled size={20} /> : <Icon aria-hidden size={22} strokeWidth={2} />}
+      </span>
+      <span
+        aria-hidden
+        className={`overflow-hidden text-meta font-semibold whitespace-nowrap transition-[max-width,opacity,margin] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
+          active ? "ml-2 max-w-24 opacity-100" : "ml-0 max-w-0 opacity-0"
+        }`}
+      >
+        {name}
+      </span>
     </Link>
   );
 }
@@ -100,65 +112,55 @@ export function NavBar() {
   const [logOpen, setLogOpen] = useState(false);
   const typing = useTyping();
 
-  // The selected tab's grey circle slides to the tab you open. It jumps into place on first
-  // show, and fades out on pages that aren't a tab (Settings, …).
-  const links = useRef(new Map<string, HTMLAnchorElement>());
-  const [circle, setCircle] = useState<{ x: number; animate: boolean } | null>(null);
-  const activeHref = ORDER.find((h) => isActive(pathname, h)) ?? null;
-  useLayoutEffect(() => {
-    const el = activeHref ? links.current.get(activeHref) : undefined;
-    if (!el) return setCircle((c) => (c ? { ...c, animate: true } : c));
-    const x = el.offsetLeft;
-    setCircle((c) => ({ x, animate: c !== null }));
-  }, [activeHref]);
-  const linkRef = (href: string) => (el: HTMLAnchorElement | null) => {
-    if (el) links.current.set(href, el);
-    else links.current.delete(href);
-  };
+  // The + button: the Log sheet grows out of it.
+  const logButton = useRef<HTMLButtonElement>(null);
+
+  // The tab you tap lights up straight away, not when its page has loaded; the address takes over
+  // once it changes.
+  const [pressed, setPressed] = useState<{ href: string; from: string } | null>(null);
+  const showPressed = pressed !== null && pressed.from === pathname;
+  const activeTab = (href: string) => (showPressed ? pressed.href === href : isActive(pathname, href));
 
   if (pathname === "/login") return null;
 
   return (
     <>
-      <nav
-        aria-label="Main"
-        inert={typing}
-        className={`fixed left-1/2 z-40 flex h-16 w-[336px] -translate-x-1/2 select-none items-center justify-between rounded-full bg-night-raised px-2 shadow-[0_10px_30px_rgba(17,17,17,0.28)] transition-[translate,opacity] duration-200 ease-out motion-reduce:transition-none ${
+      {/* Split bar: the four tabs in one pill, the + as its own circle beside it. */}
+      <div
+        className={`fixed left-1/2 z-40 flex w-[336px] -translate-x-1/2 items-center gap-2 transition-[translate,opacity] duration-200 ease-out select-none motion-reduce:transition-none ${
           // Out of the way while typing: the keyboard covers the bottom of the screen anyway.
           typing ? "pointer-events-none translate-y-[calc(100%+48px)] opacity-0" : ""
         }`}
         style={{ bottom: "max(16px, env(safe-area-inset-bottom))", viewTransitionName: "nav-bar" }}
       >
-        {circle && (
-          <span
-            aria-hidden
-            data-nav-circle
-            className={`absolute top-2 z-0 size-12 rounded-full bg-select ${
-              // Moved with left, not transform: Safari draws a transformed, animating element on its
-              // own layer above the icons whatever the stacking order.
-              circle.animate ? "transition-[left,opacity] duration-[300ms] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none" : ""
-            } ${activeHref ? "" : "opacity-0"}`}
-            style={{ left: circle.x }}
-          />
-        )}
-        {LEFT.map((tab) => (
-          <TabLink key={tab.href} tab={tab} active={isActive(pathname, tab.href)} pathname={pathname} linkRef={linkRef(tab.href)} />
-        ))}
+        <nav
+          aria-label="Main"
+          inert={typing}
+          className="flex h-16 min-w-0 flex-1 items-center justify-between rounded-full bg-night-raised px-1.5 shadow-[0_10px_30px_rgba(17,17,17,0.28)]"
+        >
+          {TABS.map((tab) => (
+            <TabLink
+              key={tab.href}
+              tab={tab}
+              active={activeTab(tab.href)}
+              pathname={pathname}
+              onPress={() => setPressed({ href: tab.href, from: pathname })}
+            />
+          ))}
+        </nav>
         <button
+          ref={logButton}
           type="button"
           aria-label="Log transaction"
           aria-haspopup="dialog"
+          inert={typing}
           onClick={() => setLogOpen(true)}
-          // Sits inside the bar: the same 48 px circle as the selected-tab highlight, amber with a near-black +.
-          className="relative z-10 flex size-12 flex-none items-center justify-center rounded-full bg-accent text-on-accent transition-transform duration-150 ease-out active:scale-[0.94]"
+          className="flex size-16 flex-none items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_10px_30px_rgba(17,17,17,0.28)] transition-transform duration-150 ease-out active:scale-[0.92]"
         >
-          <Plus aria-hidden size={24} strokeWidth={2.5} />
+          <Plus aria-hidden size={26} strokeWidth={2.5} />
         </button>
-        {RIGHT.map((tab) => (
-          <TabLink key={tab.href} tab={tab} active={isActive(pathname, tab.href)} pathname={pathname} linkRef={linkRef(tab.href)} />
-        ))}
-      </nav>
-      <Sheet open={logOpen} onClose={() => setLogOpen(false)} title="Log transaction" heading={<LogTitle />} leading={<LogCloseButton />} actions={<LogInputButtons />}>
+      </div>
+      <Sheet open={logOpen} onClose={() => setLogOpen(false)} origin={logButton} title="Log transaction" heading={<LogTitle />} leading={<LogCloseButton />} actions={<LogInputButtons />}>
         <LogForm onDone={() => setLogOpen(false)} />
       </Sheet>
     </>
