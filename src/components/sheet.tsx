@@ -11,8 +11,11 @@ const SLOP = 8;
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 /** Closing slide; the backdrop fades over the same time (.sheet-closing in globals.css). */
 const DISMISS_MS = 220;
-/** Log sheet growing out of the + button (pop, then stretch), and shrinking back into it. */
-const MORPH_MS = 380;
+/** Log sheet growing out of the + button (pop, stretch past, settle), and shrinking back into it. */
+const MORPH_MS = 560;
+/** How far the opening shape goes past the sheet before settling back (px). */
+const OVERSHOOT_TOP = 28;
+const OVERSHOOT_SIDE = 6;
 const MORPH_OUT_MS = 320;
 /** After a drag down, the rest of the way into the circle goes slowly. */
 const MORPH_OUT_SLOW_MS = 560;
@@ -131,10 +134,13 @@ function morphIn(d: HTMLDialogElement, from: DOMRect) {
   d.appendChild(blob);
   const box = boxAt;
   const round = `${from.height / 2}px`;
+  const past = new DOMRect(to.x - OVERSHOOT_SIDE, to.y - OVERSHOOT_TOP, to.width + 2 * OVERSHOOT_SIDE, to.height + OVERSHOOT_TOP);
   const grow = blob.animate(
     [
       { ...box(from, round, accent), transform: "scale(1)", easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
-      { ...box(from, round, accent), transform: "scale(1.14)", offset: 0.2, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+      { ...box(from, round, accent), transform: "scale(1.14)", offset: 0.15, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      // Overshoot: a little taller than the sheet and past the screen's sides, then it settles back.
+      { ...box(past, "28px 28px 0 0", card), transform: "scale(1)", offset: 0.7, easing: "cubic-bezier(0.45, 0, 0.25, 1)" },
       { ...box(to, "24px 24px 0 0", card), transform: "scale(1)" },
     ],
     { duration: MORPH_MS, fill: "forwards" },
