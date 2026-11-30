@@ -233,7 +233,7 @@ export function NavBar() {
           <Plus aria-hidden size={26} strokeWidth={2.5} />
         </button>
       </div>
-      <Sheet open={logOpen} onClose={() => setLogOpen(false)} origin={logButton} title="Log transaction" heading={<LogTitle />} leading={<LogCloseButton />} actions={<LogInputButtons />}>
+      <Sheet open={logOpen} onClose={() => setLogOpen(false)} origin={logButton} smoothHeight title="Log transaction" heading={<LogTitle />} leading={<LogCloseButton />} actions={<LogInputButtons />}>
         <LogForm onDone={() => setLogOpen(false)} />
       </Sheet>
     </>

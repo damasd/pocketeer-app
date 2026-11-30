@@ -16,9 +16,14 @@ const MORPH_MS = 560;
 /** How far the opening shape goes past the sheet before settling back (px). */
 const OVERSHOOT_TOP = 28;
 const OVERSHOOT_SIDE = 6;
-const MORPH_OUT_MS = 320;
+const MORPH_OUT_MS = 460;
+/** Log sheet sliding to a new height (switching to Saving and back). */
+const HEIGHT_MS = 300;
+/** Before shrinking, the closing sheet lifts this far past its place (px). */
+const CLOSE_LIFT_TOP = 16;
+const CLOSE_LIFT_SIDE = 4;
 /** After a drag down, the rest of the way into the circle goes slowly. */
-const MORPH_OUT_SLOW_MS = 560;
+const MORPH_OUT_SLOW_MS = 620;
 /** Pull this far (px) and a Log sheet has shrunk as far as a drag takes it (60% of the way to the circle). */
 const DRAG_FULL = 360;
 const DRAG_REACH = 0.6;
@@ -106,8 +111,21 @@ function morphOut(d: HTMLDialogElement, to: DOMRect, dragged?: { radius: number 
   const shrink = blob.animate(
     [
       // From a drag the sheet is already part-shrunk and rounded all round; it carries on from there.
-      { ...boxAt(from, dragged ? `${dragged.radius}px` : "24px 24px 0 0", card), transform: "scale(1)", easing: dragged ? "cubic-bezier(0.4, 0, 0.2, 1)" : "cubic-bezier(0.32, 0.72, 0, 1)" },
-      { ...boxAt(to, round, accent), transform: "scale(0.9)", offset: 0.8, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+      // Otherwise it first lifts a little past its place (the open's overshoot, in reverse).
+      ...(dragged
+        ? [{ ...boxAt(from, `${dragged.radius}px`, card), transform: "scale(1)", easing: "cubic-bezier(0.4, 0, 0.2, 1)" }]
+        : [
+            { ...boxAt(from, "24px 24px 0 0", card), transform: "scale(1)", easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+            {
+              ...boxAt(new DOMRect(from.x - CLOSE_LIFT_SIDE, from.y - CLOSE_LIFT_TOP, from.width + 2 * CLOSE_LIFT_SIDE, from.height + CLOSE_LIFT_TOP), "28px 28px 0 0", card),
+              transform: "scale(1)",
+              offset: 0.18,
+              easing: "cubic-bezier(0.5, 0, 0.3, 1)",
+            },
+          ]),
+      // Into the circle, a dip, a bounce, then it lands.
+      { ...boxAt(to, round, accent), transform: "scale(0.84)", offset: 0.72, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+      { ...boxAt(to, round, accent), transform: "scale(1.1)", offset: 0.88, easing: "cubic-bezier(0.4, 0, 0.4, 1)" },
       { ...boxAt(to, round, accent), transform: "scale(1)" },
     ],
     { duration: dragged ? MORPH_OUT_SLOW_MS : MORPH_OUT_MS, fill: "forwards" },
@@ -192,6 +210,7 @@ export function Sheet({
   hideTitle = false,
   closeButton = false,
   origin,
+  smoothHeight = false,
   leading,
   heading,
   actions,
@@ -208,6 +227,9 @@ export function Sheet({
   closeButton?: boolean;
   /** The element the sheet grows out of when it opens (the Log + button). Without it the sheet slides up. */
   origin?: RefObject<HTMLElement | null>;
+  /** When the content grows or shrinks (Log: switching to Saving adds rows), the sheet's top edge
+   *  slides to the new height instead of jumping. */
+  smoothHeight?: boolean;
   /** Replaces the X on the left of the title and must close the sheet itself (Log: X or back). */
   leading?: ReactNode;
   /** What the title bar shows in place of `title` (Log: "Enter an amount" while typing). */
@@ -238,6 +260,38 @@ export function Sheet({
     }
     if (!open && d.open) d.close();
   }, [open, origin]);
+
+  // Smooth height: animate the sheet from its old height to the new one whenever its content
+  // changes size. Skipped while it's morphing, being dragged or closing, and with Reduce Motion.
+  useEffect(() => {
+    const d = ref.current;
+    const inner = d?.firstElementChild as HTMLElement | null;
+    if (!open || !smoothHeight || !d || !inner) return;
+    const target = () => Math.min(inner.offsetHeight, parseFloat(getComputedStyle(d).maxHeight) || Infinity);
+    let last = target();
+    let resize: Animation | null = null;
+    const ro = new ResizeObserver(() => {
+      const next = target();
+      const busy =
+        d.classList.contains("sheet-morphing") ||
+        d.classList.contains("sheet-closing") ||
+        d.style.transform !== "" ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (Math.abs(next - last) > 2 && !busy) {
+        // The sheet has already jumped to its new size by now: start from the old one, or from what
+        // is on screen if a previous resize is still running.
+        const from = resize?.playState === "running" ? d.getBoundingClientRect().height : last;
+        resize?.cancel();
+        resize = d.animate([{ height: `${from}px` }, { height: `${next}px` }], { duration: HEIGHT_MS, easing: EASE });
+      }
+      last = next;
+    });
+    ro.observe(inner);
+    return () => {
+      ro.disconnect();
+      resize?.cancel();
+    };
+  }, [open, smoothHeight]);
 
   // Remember the origin so every way of closing (X, backdrop, Escape, a drag) can shrink into it.
   useEffect(() => {

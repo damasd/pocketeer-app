@@ -421,7 +421,7 @@ export function HomeScreen() {
         </div>
         </div>
 
-        <Sheet open={editing !== null} onClose={() => setEditing(null)} title="Edit transaction">
+        <Sheet open={editing !== null} onClose={() => setEditing(null)} smoothHeight title="Edit transaction">
           {editing && <LogForm key={editing.id} editing={editing} onDone={() => setEditing(null)} />}
         </Sheet>
       </main>

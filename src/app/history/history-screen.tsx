@@ -294,11 +294,11 @@ export function HistoryScreen() {
         </div>
       )}
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title="Log transaction" heading={<LogTitle />} leading={<LogCloseButton />} actions={<LogInputButtons />}>
+      <Sheet open={adding} onClose={() => setAdding(false)} smoothHeight title="Log transaction" heading={<LogTitle />} leading={<LogCloseButton />} actions={<LogInputButtons />}>
         <LogForm onDone={() => setAdding(false)} />
       </Sheet>
 
-      <Sheet open={editing !== null} onClose={() => setEditing(null)} title="Edit transaction">
+      <Sheet open={editing !== null} onClose={() => setEditing(null)} smoothHeight title="Edit transaction">
         {editing && <LogForm key={editing.id} editing={editing} onDone={() => setEditing(null)} />}
       </Sheet>
     </div>
