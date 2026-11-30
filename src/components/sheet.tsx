@@ -11,8 +11,14 @@ const SLOP = 8;
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 /** Closing slide; the backdrop fades over the same time (.sheet-closing in globals.css). */
 const DISMISS_MS = 220;
-/** Log sheet growing out of the + button (pop, then stretch). */
+/** Log sheet growing out of the + button (pop, then stretch), and shrinking back into it. */
 const MORPH_MS = 380;
+const MORPH_OUT_MS = 320;
+/** After a drag down, the rest of the way into the circle goes slowly. */
+const MORPH_OUT_SLOW_MS = 560;
+/** Pull this far (px) and a Log sheet has shrunk as far as a drag takes it (60% of the way to the circle). */
+const DRAG_FULL = 360;
+const DRAG_REACH = 0.6;
 /** Dispatch on a sheet's <dialog> to close it with the slide: `dialog.dispatchEvent(new Event(DISMISS_EVENT))`. */
 export const DISMISS_EVENT = "sheet-dismiss";
 
@@ -39,9 +45,12 @@ function unlockPage() {
 }
 
 /** Slide a sheet down and fade its backdrop, then close it (X, backdrop, Escape, a drag past the line). */
-function slideClose(d: HTMLDialogElement | null) {
+function slideClose(d: HTMLDialogElement | null, dragged?: { radius: number }) {
   if (!d || !d.open || d.classList.contains("sheet-closing")) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return d.close();
+  // A sheet that grew out of a button (the Log +) shrinks back into it.
+  const home = origins.get(d)?.current?.getBoundingClientRect();
+  if (home && home.width > 0) return morphOut(d, home, dragged);
   d.classList.add("sheet-closing");
   d.style.transition = `transform ${DISMISS_MS}ms ${EASE}`;
   d.style.transform = "translateY(100%)";
@@ -51,29 +60,76 @@ function slideClose(d: HTMLDialogElement | null) {
   }, DISMISS_MS);
 }
 
+/** The morph running on a sheet, so closing can stop it. */
+const morphs = new WeakMap<HTMLDialogElement, Animation>();
+/** The button a sheet grows out of and shrinks back into (Sheet's `origin`). */
+const origins = new WeakMap<HTMLDialogElement, RefObject<HTMLElement | null>>();
+
+/** Colours for the morph: the button's and the sheet's, in the current theme. */
+function morphColours() {
+  const css = getComputedStyle(document.documentElement);
+  return {
+    accent: css.getPropertyValue("--color-accent").trim() || "#FFBC01",
+    card: css.getPropertyValue("--color-card").trim() || "#FFFFFF",
+  };
+}
+const boxAt = (r: DOMRect, radius: string, bg: string) => ({
+  left: `${r.left}px`,
+  top: `${r.top}px`,
+  width: `${r.width}px`,
+  height: `${r.height}px`,
+  borderRadius: radius,
+  backgroundColor: bg,
+});
+
+/**
+ * Close by shrinking back into `to` (the + button): the content goes, the sheet's shape narrows
+ * into the circle while its colour turns back to amber, lands with a small settle, then closes.
+ */
+function morphOut(d: HTMLDialogElement, to: DOMRect, dragged?: { radius: number }) {
+  // Closed while still growing: stop the grow and shrink from wherever the sheet is now.
+  const growing = d.querySelector<HTMLElement>(".sheet-blob");
+  const from = growing ? growing.getBoundingClientRect() : d.getBoundingClientRect(); // includes a drag in progress
+  morphs.get(d)?.cancel();
+  d.querySelectorAll(".sheet-blob").forEach((b) => b.remove());
+  const { accent, card } = morphColours();
+  d.style.transition = "none";
+  d.style.transform = ""; // a fixed child must sit in the viewport, not in a moved dialog
+  d.classList.add("sheet-morphing", "sheet-closing");
+  const blob = document.createElement("div");
+  blob.className = "sheet-blob";
+  d.appendChild(blob);
+  const round = `${to.height / 2}px`;
+  const shrink = blob.animate(
+    [
+      // From a drag the sheet is already part-shrunk and rounded all round; it carries on from there.
+      { ...boxAt(from, dragged ? `${dragged.radius}px` : "24px 24px 0 0", card), transform: "scale(1)", easing: dragged ? "cubic-bezier(0.4, 0, 0.2, 1)" : "cubic-bezier(0.32, 0.72, 0, 1)" },
+      { ...boxAt(to, round, accent), transform: "scale(0.9)", offset: 0.8, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+      { ...boxAt(to, round, accent), transform: "scale(1)" },
+    ],
+    { duration: dragged ? MORPH_OUT_SLOW_MS : MORPH_OUT_MS, fill: "forwards" },
+  );
+  d.style.borderRadius = "";
+  morphs.set(d, shrink);
+  shrink.onfinish = () => {
+    if (morphs.get(d) !== shrink) return;
+    morphs.delete(d);
+    if (d.open) d.close(); // onClose clears the copy and the classes
+    else clearMorph(d);
+  };
+}
+
 /**
  * Open by growing out of `from` (the Log + button): a copy of the button pops, then stretches into
  * the sheet's place while its colour turns from amber to the sheet's, and hands over to the sheet.
  */
-/** The morph running on a sheet, so closing can stop it. */
-const morphs = new WeakMap<HTMLDialogElement, Animation>();
-
 function morphIn(d: HTMLDialogElement, from: DOMRect) {
   const to = d.getBoundingClientRect();
-  const css = getComputedStyle(document.documentElement);
-  const accent = css.getPropertyValue("--color-accent").trim() || "#FFBC01";
-  const card = css.getPropertyValue("--color-card").trim() || "#FFFFFF";
+  const { accent, card } = morphColours();
   const blob = document.createElement("div");
   blob.className = "sheet-blob";
   d.appendChild(blob);
-  const box = (r: DOMRect, radius: string, bg: string) => ({
-    left: `${r.left}px`,
-    top: `${r.top}px`,
-    width: `${r.width}px`,
-    height: `${r.height}px`,
-    borderRadius: radius,
-    backgroundColor: bg,
-  });
+  const box = boxAt;
   const round = `${from.height / 2}px`;
   const grow = blob.animate(
     [
@@ -85,6 +141,7 @@ function morphIn(d: HTMLDialogElement, from: DOMRect) {
   );
   morphs.set(d, grow);
   grow.onfinish = () => {
+    if (morphs.get(d) !== grow) return; // replaced by a close
     morphs.delete(d);
     if (!d.open) return;
     // Keep the usual slide-up entrance from playing now that the sheet is already in place
@@ -100,9 +157,11 @@ function morphIn(d: HTMLDialogElement, from: DOMRect) {
 function clearMorph(d: HTMLDialogElement) {
   morphs.get(d)?.cancel();
   morphs.delete(d);
-  d.classList.remove("sheet-morphing");
-  d.style.animation = "";
   d.querySelectorAll(".sheet-blob").forEach((b) => b.remove());
+  d.classList.remove("sheet-morphing", "sheet-closing");
+  d.style.animation = "";
+  d.style.borderRadius = "";
+  d.style.transformOrigin = "";
 }
 
 /** The part under `el` that can scroll vertically (inside the sheet), if any. */
@@ -174,6 +233,14 @@ export function Sheet({
     if (!open && d.open) d.close();
   }, [open, origin]);
 
+  // Remember the origin so every way of closing (X, backdrop, Escape, a drag) can shrink into it.
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (origin) origins.set(d, origin);
+    else origins.delete(d);
+  }, [origin]);
+
   // Freeze the page behind while open.
   useEffect(() => {
     if (!open) return;
@@ -193,22 +260,46 @@ export function Sheet({
   }, []);
 
   /** Let go: carry on down and close, or settle back. */
+  // A Log sheet (one with an origin) doesn't slide while dragged: it shrinks toward the + circle,
+  // following the finger. dragShape holds the sheet's resting box and how far it has shrunk.
+  const dragShape = useRef<{ base: DOMRect; radius: number } | null>(null);
   function finish(dy: number, v: number) {
     const d = ref.current;
     if (!d) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const shape = dragShape.current;
+    dragShape.current = null;
     if (dy > CLOSE_AT || v > FLICK) {
-      slideClose(d);
+      slideClose(d, shape ? { radius: shape.radius } : undefined);
     } else {
-      d.style.transition = reduce ? "none" : `transform 260ms ${EASE}`;
+      d.style.transition = reduce ? "none" : `transform 260ms ${EASE}, border-radius 260ms ${EASE}`;
       d.style.transform = "";
+      d.style.borderRadius = "";
     }
   }
   function follow(dy: number) {
     const d = ref.current;
     if (!d) return;
     d.style.transition = "none";
-    d.style.transform = `translateY(${dy}px)`;
+    const home = origins.get(d)?.current?.getBoundingClientRect();
+    if (!home || home.width === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      d.style.transform = `translateY(${dy}px)`;
+      return;
+    }
+    if (!dragShape.current) {
+      d.style.transform = "";
+      dragShape.current = { base: d.getBoundingClientRect(), radius: 24 };
+    }
+    const r = dragShape.current.base;
+    const q = Math.min(1, dy / DRAG_FULL) * DRAG_REACH; // how far toward the circle
+    const scale = 1 + (home.width / r.width - 1) * q;
+    const tx = (home.left + home.width / 2 - (r.left + r.width / 2)) * q;
+    const ty = (home.top + home.height / 2 - (r.top + r.height / 2)) * q;
+    const radius = 24 + 120 * q; // corners round off as it shrinks (before the scale)
+    d.style.transformOrigin = "50% 50%";
+    d.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    d.style.borderRadius = `${radius}px`;
+    dragShape.current.radius = radius * scale; // as seen on screen
   }
 
   // ---- Touch: drag down anywhere on the sheet to dismiss it. Starting on a part that is scrolled
