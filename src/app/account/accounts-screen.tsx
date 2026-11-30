@@ -5,13 +5,13 @@ import { PageTitle } from "@/components/screen";
 import { useLayoutEffect, useState } from "react";
 import { ChevronRight, Plus, Wallet as WalletIcon } from "lucide-react";
 import { ArchivedSection } from "@/components/archived-section";
-import { AccountCardFace } from "@/components/account-card";
+import { AccountDeck } from "@/components/account-deck";
 import { RevealButton, useMoney } from "@/components/amount";
 import { Sheet } from "@/components/sheet";
 import { Button, ErrorNote } from "@/components/ui";
 import { useAccounts, type Account, type AccountGroup } from "@/lib/accounts";
 import { accountBalance, sumBalances } from "@/lib/balances";
-import { cardTransitionName, saveSlots, useHandoff, type CardSlot } from "@/lib/card-handoff";
+import { saveSlots, useHandoff, type CardSlot } from "@/lib/card-handoff";
 import { useTransactions } from "@/lib/transactions";
 import { AccountForm } from "./account-form";
 
@@ -127,31 +127,16 @@ export function AccountsScreen() {
             <div className="flex flex-col gap-4">
               {loading &&
                 [0, 1].map((i) => <span key={i} aria-hidden className="block h-[216px] rounded-card bg-line" />)}
-              {list.map((a) => (
-                <div
-                  key={a.id}
-                  data-slot={a.id}
-                  className="acct-card relative rounded-card transition-transform duration-150 ease-out has-[>button:active]:scale-[0.98]"
-                  style={arriving.includes(a.id) ? { viewTransitionName: cardTransitionName(a.id) } : undefined}
-                >
-                  {/* Tapping the card edits the account (button laid over the card, so the
-                      copy button inside it stays a separate button). */}
-                  <AccountCardFace
-                    name={a.name}
-                    accountNumber={a.accountNumber}
-                    colour={a.colour}
-                    balance={a.balance}
-                    masked={hidden}
-                    copyable
-                  />
-                  <button
-                    type="button"
-                    aria-label={`${a.name}, balance ${money(a.balance)}. Edit account`}
-                    onClick={() => setEditing(a)}
-                    className="absolute inset-0 rounded-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                  />
-                </div>
-              ))}
+              {/* Stacked: swipe the front card to send it to the back, tap a strip to bring a card forward. */}
+              {list.length > 0 && (
+                <AccountDeck
+                  accounts={list}
+                  masked={hidden}
+                  arriving={arriving}
+                  label={(a) => `${a.name}, balance ${money(a.balance)}`}
+                  onEdit={setEditing}
+                />
+              )}
               {!loading && list.length === 0 && (
                 <p className="rounded-card bg-card p-5 text-meta font-medium text-muted">
                   No {g.title.toLowerCase()} accounts. Tap + to add one.

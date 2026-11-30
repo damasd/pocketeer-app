@@ -45,9 +45,9 @@ Palette 05 (Off-White · Yellow · Violet, see `docs/design/palette-study-2026-1
 | `night-raised` | #060316 | #383838 | Nav bar, dark summary cards, toasts (white text on it) |
 | `accent` | #FFBC01 | #FFBC01 | Main action, positive. Always a fill with `on-accent` (#060316) on it |
 | `alert` | #F75C03 | #F75C03 | Needs attention (over budget, errors). Always a fill with `on-alert` (#060316) on it |
-| `select` | #500DCE | #A47CF3 | Selected states (switch thumb, nav circle, filters) and progress bars. `on-select` is white in light, #060316 in dark |
+| `select` | #500DCE | #A47CF3 | Selected states (switch thumb, filters) and progress bars. `on-select` is white in light, #060316 in dark |
 
 - Never `accent` or `alert` as text on white (fails contrast): use them as fills. Amber text is fine on the dark `night` surfaces.
 - Account card colours keep their stored names: `lime` shows amber, `black` shows violet, plus white and grey (`src/components/account-card.tsx`).
-- Nav bar (split): the four tabs in a `night-raised` pill, with the Log button as its own 64 px `accent` circle (near-black +) beside it. Idle tabs are outline icons; the selected tab is a `select` pill with a filled icon (`src/components/nav-icons.tsx`) and the page name. Tapping + grows the Log sheet out of the circle. Every tab has a 44 px tap area and an aria-label.
+- Nav bar (split): the four tabs in a `night-raised` pill, with the Log button as its own 64 px `accent` circle (near-black +) beside it. Idle tabs are outline icons; the selected tab is a white pill (both themes) with a near-black filled icon (`src/components/nav-icons.tsx`) and the page name, sliding between tabs. Tapping + grows the Log sheet out of the circle. Every tab has a 44 px tap area and an aria-label.
 - WCAG AA: 4.5:1 text contrast, keyboard access, real buttons and labels, touch targets ≥ 44 px.

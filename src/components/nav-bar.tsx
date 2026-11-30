@@ -15,7 +15,7 @@ import { LogCloseButton, LogForm, LogInputButtons, LogTitle } from "@/components
 import { ChartFilled, HomeFilled, TargetFilled, WalletFilled } from "@/components/nav-icons";
 import { Sheet } from "@/components/sheet";
 
-/** A tab: outline icon when idle; filled icon and its name on the violet pill when selected. */
+/** A tab: outline icon when idle; filled icon and its name on the white pill when selected. */
 type Tab = { href: string; name: string; label: string; Icon: LucideIcon; Filled: ComponentType<{ size?: number }> };
 
 const TABS: Tab[] = [
@@ -46,7 +46,7 @@ function directionTo(pathname: string, href: string): string[] | undefined {
 }
 
 /**
- * A tab. Selected: filled icon and the page name, over the violet pill that NavBar slides behind
+ * A tab. Selected: filled icon and the page name, over the white pill that NavBar slides behind
  * the tabs. Idle: outline icon. The layout changes at once; NavBar animates the move.
  */
 function TabLink({
@@ -72,7 +72,7 @@ function TabLink({
       aria-current={active ? "page" : undefined}
       onClick={onPress}
       className={`relative z-10 flex h-12 min-w-11 flex-none items-center justify-center rounded-full ${
-        active ? "px-3.5 text-on-select" : "px-2.5 text-nav-idle hover:text-white"
+        active ? "px-3.5 text-on-accent" : "px-2.5 text-nav-idle hover:text-white"
       }`}
     >
       <span key={active ? "on" : "off"} className={`flex ${active ? "icon-pop" : ""}`}>
@@ -141,7 +141,7 @@ export function NavBar() {
   const showPressed = pressed !== null && pressed.from === pathname;
   const activeTab = (href: string) => (showPressed ? pressed.href === href : isActive(pathname, href));
 
-  // One violet pill slides from the tab you left to the one you picked, stretching like the
+  // One white pill slides from the tab you left to the one you picked, stretching like the
   // Segmented switch, while every icon glides from its old place to its new one.
   const links = useRef(new Map<string, HTMLAnchorElement>());
   const pill = useRef<HTMLSpanElement>(null);
@@ -208,8 +208,8 @@ export function NavBar() {
           inert={typing}
           className="relative flex h-16 min-w-0 flex-1 items-center justify-between rounded-full bg-night-raised px-1.5 shadow-[0_10px_30px_rgba(17,17,17,0.28)]"
         >
-          {/* The violet pill behind the selected tab (moved by the layout effect above). */}
-          <span ref={pill} aria-hidden className="absolute top-2 z-0 h-12 rounded-full bg-select opacity-0 transition-opacity duration-200" />
+          {/* The white pill behind the selected tab (moved by the layout effect above). */}
+          <span ref={pill} aria-hidden className="absolute top-2 z-0 h-12 rounded-full bg-white opacity-0 transition-opacity duration-200" />
           {TABS.map((tab) => (
             <TabLink
               key={tab.href}

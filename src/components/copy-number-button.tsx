@@ -59,6 +59,7 @@ export function CopyNumberButton({ digits, name, colour }: { digits: string; nam
     <button
       type="button"
       onClick={copy}
+      data-no-swipe
       aria-label={`Copy ${name} account number`}
       className="relative z-10 -my-3.5 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-full"
       style={{ color: colour }}

@@ -123,9 +123,9 @@ function morphOut(d: HTMLDialogElement, to: DOMRect, dragged?: { radius: number 
               easing: "cubic-bezier(0.5, 0, 0.3, 1)",
             },
           ]),
-      // Into the circle, a dip, a bounce, then it lands.
-      { ...boxAt(to, round, accent), transform: "scale(0.84)", offset: 0.72, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
-      { ...boxAt(to, round, accent), transform: "scale(1.1)", offset: 0.88, easing: "cubic-bezier(0.4, 0, 0.4, 1)" },
+      // Into the circle at full size, a dip smaller, then it settles back to the button's size.
+      { ...boxAt(to, round, accent), transform: "scale(1)", offset: 0.68, easing: "cubic-bezier(0.3, 0, 0.3, 1)" },
+      { ...boxAt(to, round, accent), transform: "scale(0.86)", offset: 0.85, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
       { ...boxAt(to, round, accent), transform: "scale(1)" },
     ],
     { duration: dragged ? MORPH_OUT_SLOW_MS : MORPH_OUT_MS, fill: "forwards" },

@@ -49,6 +49,7 @@ export function AccountCardFace({
   masked = false,
   copyable = false,
   contentHidden = false,
+  row = false,
 }: {
   name: string;
   accountNumber: string | null;
@@ -63,6 +64,9 @@ export function AccountCardFace({
   copyable?: boolean;
   /** Start with the text hidden (Home card stack fades it in while the card is pulled). */
   contentHidden?: boolean;
+  /** Name on the left and the number on the right of one top row, so a card stacked behind
+   *  another still shows both in its visible strip (Accounts page deck). */
+  row?: boolean;
 }) {
   const s = CARD_STYLES[colour];
   const shownNumber = formatAccountNumber(accountNumber);
@@ -78,12 +82,12 @@ export function AccountCardFace({
         className="absolute -top-[70px] -right-[70px] size-[220px] rounded-full"
         style={{ background: s.circle }}
       />
-      <span className="card-content relative flex flex-col gap-1" style={content}>
-        <span className="text-heading font-bold" style={placeholderName ? { color: s.muted } : undefined}>
+      <span className={`card-content relative flex ${row ? "min-h-6 items-center justify-between gap-3" : "flex-col gap-1"}`} style={content}>
+        <span className="truncate text-heading font-bold" style={placeholderName ? { color: s.muted } : undefined}>
           {name}
         </span>
-        <span className="flex items-center gap-1 text-meta font-medium tracking-[0.04em]" style={{ color: s.muted }}>
-          <span>{shownNumber ?? "No account number"}</span>
+        <span className={`flex flex-none items-center gap-1 text-meta font-medium tracking-[0.04em] ${row ? "-my-2.5" : ""}`} style={{ color: s.muted }}>
+          <span>{shownNumber ?? (row ? "" : "No account number")}</span>
           {copyable && digits && <CopyNumberButton digits={digits} name={name} colour={s.muted} />}
         </span>
       </span>
